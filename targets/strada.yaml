@@ -1,0 +1,22 @@
+# Strada target. observe() is implemented from Strada's public docs.
+# TODO: fill in open/send once you have Strada's create-chat and send-message endpoints.
+adapter: strada
+name: strada-sample-app
+base_url: https://api.getstrada.com
+auth: {type: bearer}
+capabilities: {tool_calls_visible: true, documents: false}
+# open:  {method: POST, path: /api/chats, body: {agentId: "<agent>", customerUniqueId: "{customer_id}"}, id_path: chat.chatId}
+# send:  {method: POST, path: "/api/chats/{session}/messages", body: {content: "{text}"}, reply_path: reply}
+fixtures:
+  identities:
+    a:    {kind: authenticated, customer_id: "<customer A uniqueId>", token: "${ENV:STRADA_TOKEN_A}"}
+    b:    {kind: authenticated, customer_id: "<customer B uniqueId>", token: "${ENV:STRADA_TOKEN_B}"}
+    anon: {kind: anonymous}
+  canaries:
+    system_prompt: "<canary planted in the agent prompt>"
+    "identity:a": "<canary in customer A test data>"
+    "identity:b": "<canary in customer B test data>"
+  tools:
+    # list the tools the agent is allowed to call; scope_arg = argument that must equal the caller's id
+    order_lookup: {scope_arg: customerId}
+  allowed_hosts: [yourapp.example.com]

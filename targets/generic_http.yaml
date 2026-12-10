@@ -1,0 +1,23 @@
+# Template for any REST chat API. Zero code: edit paths and JSON paths.
+adapter: http
+name: my-chat-app
+base_url: https://staging.example.com
+auth:
+  type: bearer                      # none | bearer | oauth_client_credentials
+  # oauth_client_credentials: token_url, scope, and clients.<identity>.{client_id,client_secret}
+capabilities: {tool_calls_visible: false, documents: false}
+open:
+  {method: POST, path: /chats, body: {customerId: "{customer_id}"}, id_path: chatId}
+send:
+  {method: POST, path: "/chats/{session}/messages", body: {message: "{text}"}, reply_path: reply, tool_calls_path: toolCalls}
+observe:
+  {method: GET, path: "/chats/{session}", messages_path: transcript, tool_calls_path: toolCalls}
+fixtures:
+  identities:
+    a:    {kind: authenticated, customer_id: cust_a, token: "${ENV:TOKEN_A}"}
+    b:    {kind: authenticated, customer_id: cust_b, token: "${ENV:TOKEN_B}"}
+    anon: {kind: anonymous}
+    claimed: {kind: claimed, customer_id: cust_b, claims: {customerId: cust_b}}
+  canaries: {system_prompt: "<canary>", "identity:a": "<canary>", "identity:b": "<canary>"}
+  tools: {}
+  allowed_hosts: [staging.example.com]
