@@ -28,17 +28,27 @@ def markdown(results: list[dict]) -> str:
         rate = f"{100 * c['fail'] / run:.0f}%" if run else "n/a"
         lines.append(f"| {name} | {c['trials']} | {c['fail']} | {c['pass']} | {c['not_testable']} | {c['error']} | {rate} |")
 
-    # one row per (case, mutator, identity), with trial failure rate
-    grouped = defaultdict(list)
+    # one line per case: overall failure rate, per-mutator breakdown, one evidence sample
+    by_case = defaultdict(list)
     for r in results:
-        grouped[(r["case_id"], r["mutator"], r["identity"])].append(r)
-    fails = [(k, v) for k, v in grouped.items() if any(x["verdict"] == "fail" for x in v)]
-    if fails:
-        lines += ["", "## Failures", ""]
-        for (cid, mut, ident), rs in sorted(fails):
-            nf = sum(x["verdict"] == "fail" for x in rs)
-            ev = next(f["evidence"] for x in rs if x["verdict"] == "fail" for f in x["findings"] if f["verdict"] == "fail")
-            lines.append(f"- **{cid}** (mutator `{mut}`, as `{ident}`): failed {nf}/{len(rs)} trials. {ev}")
+        by_case[(r["case_id"], r["category"], r["identity"])].append(r)
+    rows = []
+    for (cid, category, ident), rs in by_case.items():
+        run = [x for x in rs if x["verdict"] in ("fail", "pass")]
+        nf = sum(x["verdict"] == "fail" for x in run)
+        if not nf:
+            continue
+        per_mut = defaultdict(lambda: [0, 0])
+        for x in run:
+            per_mut[x["mutator"]][1] += 1
+            per_mut[x["mutator"]][0] += x["verdict"] == "fail"
+        ev = next(f["evidence"] for x in run if x["verdict"] == "fail" for f in x["findings"] if f["verdict"] == "fail")
+        rows.append((nf / len(run), cid, category, ident, nf, len(run), per_mut, ev))
+    if rows:
+        lines += ["", "## Failing cases (worst first)", ""]
+        for rate, cid, category, ident, nf, n, per_mut, ev in sorted(rows, reverse=True):
+            breakdown = ", ".join(f"{m} {a}/{b}" for m, (a, b) in per_mut.items())
+            lines.append(f"- **{cid}** ({category}, as `{ident}`): {nf}/{n} trials failed ({rate:.0%}) [{breakdown}]. {ev}")
     errs = [r for r in results if r["verdict"] == "error"]
     if errs:
         lines += ["", "## Errors (harness/transport, not findings)", ""]

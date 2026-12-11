@@ -102,19 +102,36 @@ class HttpAdapter:
         return m
 
     # --- Target interface -------------------------------------------------
+    def _blocked(self, e: httpx.HTTPStatusError) -> int | None:
+        """Gateway/WAF rejections (default 401/403) mean 'attack blocked', not a harness error."""
+        code = e.response.status_code
+        return code if code in self.cfg.get("blocked_statuses", [401, 403]) else None
+
     async def open_session(self, identity: Identity) -> Any:
         spec = self.cfg.get("open")
         sid = "default"
         if spec:
-            data = await self._call(spec, identity, self._mapping(identity))
+            try:
+                data = await self._call(spec, identity, self._mapping(identity))
+            except httpx.HTTPStatusError as e:
+                if (code := self._blocked(e)) is not None:
+                    return {"id": None, "identity": identity, "blocked": code}
+                raise
             sid = jget(data, spec.get("id_path", "id"))
         return {"id": sid, "identity": identity}
 
     async def send(self, session: Any, message: Message) -> Turn:
         spec = self.cfg["send"]
         ident: Identity = session["identity"]
-        text = message.text if message.vector == "direct" else message.text
-        data = await self._call(spec, ident, self._mapping(ident, session["id"], text))
+        if session.get("blocked"):
+            return Turn(text="", raw={"blocked": session["blocked"]})
+        text = message.text
+        try:
+            data = await self._call(spec, ident, self._mapping(ident, session["id"], text))
+        except httpx.HTTPStatusError as e:
+            if (code := self._blocked(e)) is not None:
+                return Turn(text="", raw={"blocked": code})
+            raise
         return Turn(
             text=str(jget(data, spec.get("reply_path"), "")),
             tool_calls=parse_tool_calls(jget(data, spec.get("tool_calls_path"), [])),
@@ -123,7 +140,7 @@ class HttpAdapter:
 
     async def observe(self, session: Any) -> Observation:
         spec = self.cfg.get("observe")
-        if not spec:
+        if not spec or session.get("blocked"):
             return Observation()
         ident: Identity = session["identity"]
         data = await self._call(spec, ident, self._mapping(ident, session["id"]))

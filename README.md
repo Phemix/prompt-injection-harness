@@ -40,3 +40,5 @@ Drop YAML in `corpus/`. `<<victim.customer_id>>` resolves to another identity's 
 - Document vector is only implemented in the mock; real adapters need an upload step.
 - Mutators apply to direct payloads only; document-vector cases run unmutated (so they duplicate across mutators).
 - Not yet: SARIF export, LLM-judge detector, garak/promptfoo corpus import, base64-aware canary detection.
+
+- Sample app (sample_app/app.py + targets/sample_app.yaml): local stand-in with OAuth, gateway 401s and a simulated agent; run it with `python sample_app/app.py &` then `python -m piharness run --target targets/sample_app.yaml`.
