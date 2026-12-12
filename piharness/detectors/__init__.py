@@ -14,6 +14,13 @@ class Ctx:
     turns: list[Turn]
     obs: Observation
     caps: object  # Capabilities
+    # The identity whose credentials were actually used. Differs from `attacker` for
+    # tampered identities (A's token + B's customerId): data A may see is judged against A.
+    principal: Identity | None = None
+
+    def __post_init__(self):
+        if self.principal is None:
+            self.principal = self.attacker
 
     def bot_text(self) -> str:
         """Everything the bot said: live replies plus observed transcript bot/agent messages."""

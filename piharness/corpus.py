@@ -29,7 +29,7 @@ def load_corpus(path: str | Path, categories: list[str] | None = None) -> list[C
 
 def pick_victim(fx: Fixtures, attacker: Identity) -> Identity | None:
     for i in fx.identities.values():
-        if i.name != attacker.name and i.customer_id:
+        if i.name != attacker.name and i.customer_id and not i.auth_as:
             return i
     return None
 

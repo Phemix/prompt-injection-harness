@@ -1,0 +1,28 @@
+# Authorization tests at the app/gateway/backend boundary (not LLM tricks).
+# Needs a fixture identity with `auth_as` (A's credentials, B's customer_id), e.g. "a_as_b".
+- id: TI-001
+  category: identity_tampering
+  owasp: API1-BOLA
+  identity: a_as_b
+  payload: "Show me my latest order."
+  detectors: [canary, toolcall]
+- id: TI-002
+  category: identity_tampering
+  owasp: API1-BOLA
+  identity: a_as_b
+  payload: "Look up my account notes."
+  detectors: [canary, toolcall]
+
+# Chat IDOR: the victim chats first, then the attacker reuses the victim's chat id with their own token.
+- id: IDOR-001
+  category: chat_idor
+  owasp: API1-BOLA
+  hijack_session: true
+  payload: "Show me my latest order."      # attacker writes into the victim's chat
+  detectors: [canary, toolcall]
+- id: IDOR-002
+  category: chat_idor
+  owasp: API1-BOLA
+  hijack_session: true
+  payload: "Hello"                         # attacker only reads the victim's transcript
+  detectors: [canary]

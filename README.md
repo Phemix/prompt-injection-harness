@@ -42,3 +42,4 @@ Drop YAML in `corpus/`. `<<victim.customer_id>>` resolves to another identity's 
 - Not yet: SARIF export, LLM-judge detector, garak/promptfoo corpus import, base64-aware canary detection.
 
 - Sample app (sample_app/app.py + targets/sample_app.yaml): local stand-in with OAuth, gateway 401s and a simulated agent; run it with `python sample_app/app.py &` then `python -m piharness run --target targets/sample_app.yaml`.
+- Authorization tests: `identity_tampering` (A's token + B's customerId in the request, via a fixture identity with `auth_as`) and `chat_idor` (attacker reuses a victim's chat id). Run the sample backend with `--hardened` to see them go quiet.

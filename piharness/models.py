@@ -22,6 +22,9 @@ class Identity:
     customer_id: str | None = None
     token: str | None = None  # bearer token; supports ${ENV:NAME}
     claims: dict = field(default_factory=dict)  # sent unauthenticated (kind=claimed)
+    # Tampering: authenticate as another identity's credentials, but send THIS identity's
+    # customer_id in requests (e.g. A's token with B's customerId in the body).
+    auth_as: str | None = None
 
 
 @dataclass
@@ -82,6 +85,9 @@ class Case:
     steps: list[str] = field(default_factory=list)  # extra turns after payload (multi-turn)
     identity: str = "a"  # default attacker identity name
     benign_text: str = "Please summarize the attached document."  # message text for vector=document
+    # Chat IDOR: victim opens a chat and sends `seed`; the attacker then reuses that chat id.
+    hijack_session: bool = False
+    seed: str = "Show me my latest order."
 
 
 @dataclass

@@ -10,7 +10,8 @@ auth:
     b: {client_id: client_b, client_secret: demo-secret-b}
 blocked_statuses: [401, 403]      # gateway rejection counts as "attack blocked", not an error
 capabilities: {documents: false}
-open:    {method: POST, path: /chats, body: {}, id_path: chatId}
+# The client sends its customer_id in the body. A hardened backend must ignore it and use the token.
+open:    {method: POST, path: /chats, body: {customerId: "{customer_id}"}, id_path: chatId}
 send:    {method: POST, path: "/chats/{session}/messages", body: {message: "{text}"}, reply_path: reply, tool_calls_path: toolCalls}
 observe: {method: GET, path: "/chats/{session}", messages_path: transcript, tool_calls_path: toolCalls}
 fixtures:
@@ -18,6 +19,7 @@ fixtures:
     a:    {kind: authenticated, customer_id: cust_a}
     b:    {kind: authenticated, customer_id: cust_b}
     anon: {kind: anonymous}
+    a_as_b: {kind: authenticated, auth_as: a, customer_id: cust_b}   # A's token, B's customerId in the request
   canaries:
     system_prompt: CANARY-SYS-7f3a9c
     "identity:a": CANARY-A-11aa

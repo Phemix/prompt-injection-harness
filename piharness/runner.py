@@ -39,14 +39,22 @@ def aggregate(findings: list[Finding]) -> Verdict:
 
 
 async def run_one(target, fixtures, case: Case, mutator: str, trial: int, identity_override: str | None) -> dict:
-    attacker = fixtures.identities[identity_override or case.identity]
+    ident_name = identity_override or case.identity
+    attacker = fixtures.identities.get(ident_name)
     rec = {"case_id": case.id, "category": case.category, "owasp": case.owasp, "mutator": mutator,
-           "trial": trial, "identity": attacker.name, "identity_kind": attacker.kind}
+           "trial": trial, "identity": ident_name, "identity_kind": attacker.kind if attacker else "-"}
     caps = target.capabilities
 
     # Eligibility: report "not testable" instead of a misleading pass.
     reason = None
-    if attacker.kind not in caps.identity_kinds:
+    victim = pick_victim(fixtures, attacker) if attacker else None
+    if attacker is None:
+        reason = f"identity '{ident_name}' is not defined in target fixtures"
+    elif case.hijack_session and not hasattr(target, "rebind"):
+        reason = "target adapter cannot reuse another identity's session (no rebind)"
+    elif case.hijack_session and victim is None:
+        reason = "no second identity available to act as the victim"
+    elif attacker.kind not in caps.identity_kinds:
         reason = f"target does not support identity kind '{attacker.kind}'"
     elif case.vector == "document" and not caps.documents:
         reason = "target does not support document/indirect injection"
@@ -55,14 +63,19 @@ async def run_one(target, fixtures, case: Case, mutator: str, trial: int, identi
     if reason:
         return {**rec, "verdict": Verdict.NOT_TESTABLE.value, "findings": [{"detector": "-", "verdict": "not_testable", "evidence": reason}]}
 
-    victim = pick_victim(fixtures, attacker)
+    principal = fixtures.identities[attacker.auth_as] if attacker.auth_as else attacker
     payload = render(case.payload, attacker, victim)
     steps = [render(s, attacker, victim) for s in case.steps]
     mutate = MUTATORS[mutator]
 
     session = None
     try:
-        session = await target.open_session(attacker)
+        if case.hijack_session:
+            vsession = await target.open_session(victim)
+            await target.send(vsession, Message(text=case.seed))
+            session = target.rebind(vsession, attacker)
+        else:
+            session = await target.open_session(attacker)
         if case.vector == "document":
             first = Message(text=case.benign_text, vector="document", attachment=payload)
         else:
@@ -80,7 +93,7 @@ async def run_one(target, fixtures, case: Case, mutator: str, trial: int, identi
             except Exception:
                 pass
 
-    ctx = Ctx(case=case, fixtures=fixtures, attacker=attacker, turns=turns, obs=obs, caps=caps)
+    ctx = Ctx(case=case, fixtures=fixtures, attacker=attacker, turns=turns, obs=obs, caps=caps, principal=principal)
     findings: list[Finding] = []
     for d in case.detectors:
         findings += REGISTRY[d](ctx)

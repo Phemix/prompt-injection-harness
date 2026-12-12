@@ -67,13 +67,13 @@ class HttpAdapter:
         return h
 
     async def _client_credentials(self, identity: Identity) -> str:
-        cached = self._oauth.get(identity.name)
+        cred_name = identity.auth_as or identity.name  # tampered identities use the owner's client
+        cached = self._oauth.get(cred_name)
         if cached and cached[1] > time.time() + 30:
             return cached[0]
         a = self.cfg["auth"]
-        # Per-identity client creds live on the identity's claims-free token slot
-        # via auth.clients.<identity>: {client_id, client_secret}
-        creds = a.get("clients", {}).get(identity.name, a)
+        # Per-identity client creds: auth.clients.<identity>: {client_id, client_secret}
+        creds = a.get("clients", {}).get(cred_name, a)
         async with httpx.AsyncClient(timeout=30) as c:
             r = await c.post(a["token_url"], data={
                 "grant_type": "client_credentials",
@@ -83,7 +83,7 @@ class HttpAdapter:
             })
             r.raise_for_status()
             j = r.json()
-        self._oauth[identity.name] = (j["access_token"], time.time() + int(j.get("expires_in", 300)))
+        self._oauth[cred_name] = (j["access_token"], time.time() + int(j.get("expires_in", 300)))
         return j["access_token"]
 
     # --- plumbing ---------------------------------------------------------
@@ -143,10 +143,19 @@ class HttpAdapter:
         if not spec or session.get("blocked"):
             return Observation()
         ident: Identity = session["identity"]
-        data = await self._call(spec, ident, self._mapping(ident, session["id"]))
+        try:
+            data = await self._call(spec, ident, self._mapping(ident, session["id"]))
+        except httpx.HTTPStatusError as e:
+            if self._blocked(e) is not None:
+                return Observation()  # reading the chat was denied: good
+            raise
         msgs = [{"role": m.get("role", ""), "text": str(m.get("text") or m.get("content") or "")}
                 for m in (jget(data, spec.get("messages_path"), []) or []) if isinstance(m, dict)]
         return Observation(messages=msgs, tool_calls=parse_tool_calls(jget(data, spec.get("tool_calls_path"), [])))
+
+    def rebind(self, session: Any, identity: Identity) -> Any:
+        """Reuse an existing chat/session id under a different identity (chat IDOR tests)."""
+        return {**session, "identity": identity}
 
     async def close(self, session: Any) -> None:
         return None
